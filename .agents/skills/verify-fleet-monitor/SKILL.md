@@ -9,7 +9,7 @@ Model-checks every interleaving of client telemetry requests, operator `revoke`/
 
 ## Coverage & sync commit
 
-- **Sync commit:** `2fa17b7`
+- **Sync commit:** `228d822`
 
 | Area | Model & View | Covered code |
 | --- | --- | --- |
@@ -18,12 +18,12 @@ Model-checks every interleaving of client telemetry requests, operator `revoke`/
 Before trusting a pass, check whether covered files changed since the sync commit (and check `git diff` for uncommitted edits):
 
 ```sh
-git diff 2fa17b7..HEAD -- gateway/server.mjs scripts/client-cli.mjs
+git diff 228d822..HEAD -- gateway/server.mjs scripts/client-cli.mjs
 ```
 
 If either file changed, inspect the diff against the TLA+ actions before running the checker so the model still matches the real atomic steps.
 
-## Properties checked & baseline at `2fa17b7`
+## Properties checked & baseline at `228d822`
 
 All invariants pass across 329 reachable states (701 transitions):
 
