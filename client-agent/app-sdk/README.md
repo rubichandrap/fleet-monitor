@@ -15,7 +15,6 @@
 | [`node-example.mjs`](./node-example.mjs) | Plain JavaScript (Node 22+) | GlitchTip `@sentry/node`, `startHeartbeatLoop` |
 | [`dotnet-example.cs`](./dotnet-example.cs) | C# / ASP.NET Core | `Sentry.AspNetCore` snippet + `FleetHeartbeatService` (`BackgroundService`) |
 | [`python-example.py`](./python-example.py) | Python (FastAPI, Django, Flask, workers) | `sentry-sdk` + stdlib `urllib` background heartbeat thread |
-| [`simulate-fleet.mjs`](./simulate-fleet.mjs) | Local test harness | Sends sample heartbeats & logs for all active clients in `config/clients.json` |
 
 ## Raw HTTP Contract (Any Language / `curl`)
 

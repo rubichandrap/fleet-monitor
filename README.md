@@ -41,7 +41,7 @@ flowchart LR
 - **Fleet Dashboard & Alerts (`Grafana OSS`):** Pre-provisioned with **Fleet Overview**, **Client Deep-Dive**, and 5 alert rules (including a >3m dead-man's-switch for silent clients, HTTP down, DB down across Postgres/MySQL/MSSQL, SSL expiring <14d, and disk >85%).
 - **App Error Tracking (`GlitchTip`):** Lightweight Sentry-compatible server (~1.5 GB RAM) — works with every official Sentry SDK via per-client DSN keys.
 
-## Quickstart (Local Testing)
+## Quickstart (Local Setup)
 
 ```bash
 # 1. Copy starter environment and client registry (both are gitignored)
@@ -52,55 +52,78 @@ cp config/clients.example.json config/clients.json
 # 2. Start the central stack
 docker compose up -d --build
 
-# 3. Register sample clients (generates API keys + ready-to-deploy bundles)
-node scripts/client-cli.mjs add acme-corp --name "Acme Corp" --env production
-node scripts/client-cli.mjs add globex-inc --name "Globex Inc" --env production
-
-# 4. Push live sample telemetry so the Fleet Overview dashboard lights up
-node client-agent/app-sdk/simulate-fleet.mjs
+# 3. Create your GlitchTip admin account
+docker compose exec glitchtip-web ./manage.py createsuperuser
 ```
 
 Then open:
 - **Grafana (Fleet Dashboard):** `http://localhost:3000` (credentials from `GRAFANA_ADMIN_USER` / `GRAFANA_ADMIN_PASSWORD` in `.env`)
-- **GlitchTip (Error Tracking):** `http://localhost:8000` — create your first admin user with:
-  ```bash
-  docker compose exec glitchtip-web ./manage.py createsuperuser
-  ```
+- **GlitchTip (Error Tracking):** `http://localhost:8000`
 - **Ingestion Gateway Health:** `http://localhost:8080/healthz` (or your configured `INGEST_HTTP_PORT`)
 
-## Client Integrations (Language-Agnostic)
+## Connecting a Real Project (End-to-End)
 
-Both push modes feed the exact same Grafana dashboards and alert rules and can be mixed across your fleet:
+Follow these 4 steps to monitor a real app (locally or on a client server):
 
-1. **Standard Host Agent — Grafana Alloy (`client-agent/alloy/`):**
-   - Single binary for Linux (`install-linux.sh`) and Windows (`install-windows.ps1`).
-   - Collects OS CPU/RAM/disk/network, runs a local Blackbox HTTP & SSL expiry probe inside the client's private network, tails `WARN`/`ERROR` app logs, and includes ready-to-uncomment exporter blocks for **PostgreSQL**, **MySQL/MariaDB**, **Microsoft SQL Server (MSSQL)**, and **Redis** in `client-agent/alloy/config.alloy.tmpl`.
-2. **App Error Tracking & Agentless Fallback (`client-agent/app-sdk/`):**
-   - Works with **TypeScript (server & browser/SPA)**, **JavaScript (Node)**, **.NET / ASP.NET Core**, **Python**, or any language via plain HTTPS (`curl`).
-   - See [`client-agent/app-sdk/README.md`](client-agent/app-sdk/README.md) for all bundled SDK helpers and the raw JSON HTTP contract for `/api/v1/heartbeat` and `/loki/api/v1/push`.
-
-## Onboarding a New Client (2 Minutes)
+### 1. Register the client deployment
 
 ```bash
-node scripts/client-cli.mjs add client-alpha \
-  --name "Client Alpha Ltd" \
+node scripts/client-cli.mjs add acme-api \
+  --name "Acme Corp API" \
   --env production \
-  --ingest-url https://ingest.monitor.yourdomain.com \
-  --app-url https://127.0.0.1:443/health \
-  --app-log-path /var/log/client-alpha/*.log
+  --tier enterprise \
+  --ingest-url http://127.0.0.1:8080 \
+  --app-url http://127.0.0.1:5000/health \
+  --app-name acme-api \
+  --app-log-path /var/log/acme-api/app.log
 ```
 
-This atomically updates `config/clients.json` (picked up immediately by `ingest-gateway` with zero downtime) and renders a deployment bundle in `generated-clients/client-alpha/`:
-- `config.alloy` — Deploy with `sudo ./client-agent/alloy/install-linux.sh generated-clients/client-alpha/config.alloy` (Linux) or `.\client-agent\alloy\install-windows.ps1 -ConfigPath .\config.alloy` (Windows).
-- `.env.monitoring` — Paste into the client app's environment alongside its generated GlitchTip `SENTRY_DSN`.
+*(In production, replace `--ingest-url` with `https://ingest.monitor.yourdomain.com` and `--app-url` with the app's private HTTPS/HTTP health endpoint.)*
+
+This atomically updates `config/clients.json` (picked up immediately by `ingest-gateway` with zero downtime) and generates `generated-clients/acme-api/` containing `config.alloy` and `.env.monitoring`.
+
+### 2. Create a GlitchTip project & copy its DSN
+
+1. Open GlitchTip (`http://localhost:8000` locally or `https://errors.monitor.yourdomain.com` in prod).
+2. Create an Organization (e.g. your company name) and a Project for this client deployment (e.g. `acme-api`).
+3. Copy the generated **DSN** (`https://<key>@errors.monitor.yourdomain.com/<project_id>`) into your app's `SENTRY_DSN` environment variable (or pass `--sentry-dsn` to `client-cli.mjs add/render`).
+
+### 3. Wire error tracking (and optional agentless heartbeat) in your app
+
+- **TypeScript server (Node / Express / Fastify / Hono / Next / TanStack Start):** copy [`client-agent/app-sdk/ts-server.ts`](client-agent/app-sdk/ts-server.ts) and call `initServerErrorTracking()` on startup (plus `startHeartbeatLoop()` if the server cannot run Alloy).
+- **TypeScript browser / SPA (React / Vite / Vue):** copy [`client-agent/app-sdk/ts-browser.ts`](client-agent/app-sdk/ts-browser.ts) and call `initBrowserErrorTracking({ dsn: import.meta.env.VITE_SENTRY_DSN, clientId })` — never expose `MONITOR_API_KEY` to browser code.
+- **.NET / ASP.NET Core:** add `Sentry.AspNetCore` and wire `builder.WebHost.UseSentry(...)` from [`client-agent/app-sdk/dotnet-example.cs`](client-agent/app-sdk/dotnet-example.cs).
+- **Python / Go / PHP / Java / Rust:** see [`client-agent/app-sdk/README.md`](client-agent/app-sdk/README.md) for SDK helpers and the raw HTTPS JSON contract.
+
+### 4. Start Grafana Alloy alongside the app
+
+- **On a Linux client server (systemd):**
+  ```bash
+  sudo ./client-agent/alloy/install-linux.sh generated-clients/acme-api/config.alloy
+  ```
+- **On a Windows client server (PowerShell as Admin):**
+  ```powershell
+  .\client-agent\alloy\install-windows.ps1 -ConfigPath .\generated-clients\acme-api\config.alloy
+  ```
+- **Testing locally via Docker against an app running on your machine:**
+  ```bash
+  # Start your app logging to /tmp/acme-logs/app.log, then run Alloy on host network:
+  docker run -d --name alloy-acme-api --network host \
+    -v "$PWD/generated-clients/acme-api/config.alloy:/etc/alloy/config.alloy:ro" \
+    -v "/tmp/acme-logs:/var/log/acme-api:ro" \
+    grafana/alloy:v1.5.1 run /etc/alloy/config.alloy
+  ```
+- **Database metrics (optional):** uncomment the PostgreSQL, MySQL/MariaDB, Microsoft SQL Server (MSSQL), or Redis block in `generated-clients/acme-api/config.alloy` before deploying.
+
+Within ~30 seconds, open Grafana (`Fleet Overview — All Clients`) to see live HTTP uptime, latency, SSL days left, host CPU/RAM/disk, DB health, and tailed logs. Click any `Client ID` row to drill into **Client Deep-Dive**, and check GlitchTip **Issues** for grouped app exceptions.
 
 ### Managing Client Keys
 
 ```bash
 node scripts/client-cli.mjs list
-node scripts/client-cli.mjs rotate client-alpha --ingest-url https://ingest.monitor.yourdomain.com
-node scripts/client-cli.mjs revoke client-alpha   # Immediate zero-window revocation
-node scripts/client-cli.mjs enable client-alpha
+node scripts/client-cli.mjs rotate acme-api --ingest-url https://ingest.monitor.yourdomain.com
+node scripts/client-cli.mjs revoke acme-api   # Immediate zero-window revocation
+node scripts/client-cli.mjs enable acme-api
 ```
 
 ## Production Deployment (Single 4 vCPU / 8 GB RAM VM)
