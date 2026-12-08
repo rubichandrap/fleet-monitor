@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Multi-client outbound-push monitoring stack for private on-prem client deployments: `gateway/` (zero-dependency Node 22 ingestion proxy), `docker-compose.yml` + `docker-compose.prod.yml` (Caddy, VictoriaMetrics, Loki, Grafana, GlitchTip), `client-agent/` (Grafana Alloy templates, installers, app SDK helpers), and `scripts/client-cli.mjs` (per-client API key registry CLI).
+Multi-client outbound-push monitoring stack for private on-prem client deployments: `gateway/` (zero-dependency Node 22 ingestion proxy), `admin-ui/` (separate TanStack Start internal control plane container), `docker-compose.yml` + `docker-compose.prod.yml` (Caddy, VictoriaMetrics, Loki, Grafana, GlitchTip), `client-agent/` (Grafana Alloy templates, installers, app SDK helpers), and `scripts/client-cli.mjs` (per-client API key registry CLI).
 
 ## Read before editing
 
@@ -12,7 +12,7 @@ Multi-client outbound-push monitoring stack for private on-prem client deploymen
 
 - **Outbound push only:** Client deployments live behind private NATs and firewalls. Never add central-to-client scrape jobs for client targets; collect private-network uptime, SSL expiry, host, DB, and log signals via the client-side Alloy agent or app-embedded heartbeat over outbound HTTPS `443`.
 - **Server-side tenant binding:** Bind `client_id`, `client_name`, `env`, and `tier` from the authenticated API key record in `config/clients.json`, never from client-supplied query strings or payload fields.
-- **Zero-dependency gateway:** Keep `gateway/server.mjs` on Node.js built-ins only (`node:http`, `node:fs`, `node:crypto`, `node:url`, `node:zlib`) so the image builds without an npm install step.
+- **Zero-dependency gateway:** Keep `gateway/server.mjs` on Node.js built-ins only (`node:http`, `node:fs`, `node:crypto`, `node:url`, `node:zlib`) and strictly read-only on `/config:ro`. Keep web UI dependencies isolated inside the separate `admin-ui/` container, and preserve atomic `tmp + fsync + renameSync` (`0o644`) writes in both `admin-ui/src/lib/registry.server.ts` and `scripts/client-cli.mjs`.
 - **Secret hygiene:** `config/clients.json`, `.env`, and `generated-clients/` are gitignored runtime artifacts. Commit schema or default changes only to `config/clients.example.json` and `.env.example`.
 
 ## Verification gates
@@ -21,6 +21,7 @@ Run all applicable checks before finishing a change:
 
 ```sh
 npm --prefix gateway test
+pnpm --dir admin-ui check-types && pnpm --dir admin-ui test && pnpm --dir admin-ui build
 docker compose config --quiet
 docker compose -f docker-compose.yml -f docker-compose.prod.yml config --quiet
 ```

@@ -37,6 +37,12 @@
   reverse_proxy grafana:3000
 }
 
+# Internal Client Control Plane (TanStack Start Admin UI — restrict via VPN/IP allowlist)
+{$ADMIN_DOMAIN} {
+  encode zstd gzip
+  reverse_proxy admin-ui:3001
+}
+
 # Sentry-compatible Error Tracking (GlitchTip — receives client SDK events + internal UI)
 {$ERRORS_DOMAIN} {
   encode zstd gzip

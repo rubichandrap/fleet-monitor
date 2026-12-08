@@ -10,6 +10,7 @@ services:
       INGEST_DOMAIN: ${INGEST_DOMAIN}
       GRAFANA_DOMAIN: ${GRAFANA_DOMAIN}
       ERRORS_DOMAIN: ${ERRORS_DOMAIN}
+      ADMIN_DOMAIN: ${ADMIN_DOMAIN}
       ACME_EMAIL: ${ACME_EMAIL}
     volumes:
       - ./config/caddy/Caddyfile.prod:/etc/caddy/Caddyfile:ro
@@ -18,12 +19,22 @@ services:
     depends_on:
       ingest-gateway:
         condition: service_healthy
+      admin-ui:
+        condition: service_healthy
       grafana:
         condition: service_started
       glitchtip-web:
         condition: service_started
 
-  # Keep Grafana & GlitchTip behind Caddy TLS only (not directly exposed)
+  # Keep Grafana, GlitchTip, and Admin Control Plane behind Caddy TLS only
+  admin-ui:
+    ports: !reset []
+    environment:
+      ADMIN_COOKIE_SECURE: "true"
+      PUBLIC_INGEST_URL: https://${INGEST_DOMAIN}
+      GRAFANA_PUBLIC_URL: https://${GRAFANA_DOMAIN}
+      GLITCHTIP_PUBLIC_URL: https://${ERRORS_DOMAIN}
+
   grafana:
     ports: !reset []
 

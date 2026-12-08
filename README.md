@@ -39,6 +39,7 @@ flowchart LR
 - **Metrics (`VictoriaMetrics`):** Stores host CPU/RAM/disk, DB health, private-network HTTP/SSL probes, and heartbeats with a lean RAM footprint (<500 MB for 50 servers, `90d` default retention).
 - **Logs (`Grafana Loki`):** Centralized `WARN`/`ERROR` app and system logs with TSDB v13 compaction and `30d` retention.
 - **Fleet Dashboard & Alerts (`Grafana OSS`):** Pre-provisioned with **Fleet Overview**, **Client Deep-Dive**, and 5 alert rules (including a >3m dead-man's-switch for silent clients, HTTP down, DB down across Postgres/MySQL/MSSQL, SSL expiring <14d, and disk >85%).
+- **Control Plane UI (`admin-ui/`, TanStack Start):** Optional separate internal web console (`http://localhost:3001` locally, `admin.monitor.yourdomain.com` in prod) for onboarding clients, downloading OS/DB-tailored `config.alloy` + `.env.monitoring` bundles, running live test pings, rotating/revoking keys atomically, and inspecting live UP/DOWN status from VictoriaMetrics — while keeping `ingest-gateway` strictly read-only (`/config:ro`).
 - **App Error Tracking (`GlitchTip`):** Lightweight Sentry-compatible server (~1.5 GB RAM) — works with every official Sentry SDK via per-client DSN keys.
 
 ## Quickstart (Local Setup)
@@ -57,6 +58,7 @@ docker compose exec glitchtip-web ./manage.py createsuperuser
 ```
 
 Then open:
+- **Control Plane UI (Manage Clients & Bundles):** `http://localhost:3001` (`ADMIN_USER` / `ADMIN_PASSWORD` from `.env`)
 - **Grafana (Fleet Dashboard):** `http://localhost:3000` (credentials from `GRAFANA_ADMIN_USER` / `GRAFANA_ADMIN_PASSWORD` in `.env`)
 - **GlitchTip (Error Tracking):** `http://localhost:8000`
 - **Ingestion Gateway Health:** `http://localhost:8080/healthz` (or your configured `INGEST_HTTP_PORT`)
@@ -128,9 +130,10 @@ node scripts/client-cli.mjs enable acme-api
 
 ## Production Deployment (Single 4 vCPU / 8 GB RAM VM)
 
-1. Point 3 DNS `A`/`AAAA` records to your central VM:
+1. Point 4 DNS `A`/`AAAA` records to your central VM:
    - `ingest.monitor.yourdomain.com` — receives client Alloy and heartbeat pushes (HTTPS `443`)
    - `grafana.monitor.yourdomain.com` — internal ops dashboard
+   - `admin.monitor.yourdomain.com` — internal TanStack Start control plane UI
    - `errors.monitor.yourdomain.com` — GlitchTip UI and Sentry SDK event ingestion
 2. Copy `.env.example` to `.env` and `config/clients.example.json` to `config/clients.json`, set your real domains, and replace every `CHANGE_ME_*` secret.
 3. Launch with automatic Let's Encrypt HTTPS:

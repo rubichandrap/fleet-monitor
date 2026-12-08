@@ -2,5 +2,7 @@
 config/clients.json
 generated-clients/
 node_modules/
+.output/
+.tanstack/
 *.log
 .DS_Store

@@ -41,6 +41,41 @@ services:
       - monitoring
 
   # ----------------------------------------------------------------------------
+  # Internal Fleet Control Plane UI (TanStack Start — separate from gateway)
+  # ----------------------------------------------------------------------------
+  admin-ui:
+    build:
+      context: ./admin-ui
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    ports:
+      - "${ADMIN_HTTP_PORT:-3001}:3001"
+    environment:
+      PORT: "3001"
+      HOST: "0.0.0.0"
+      CLIENTS_FILE: /config/clients.json
+      ALLOY_TEMPLATE_FILE: /templates/config.alloy.tmpl
+      VICTORIAMETRICS_URL: http://victoriametrics:8428
+      GATEWAY_INTERNAL_URL: http://ingest-gateway:8081
+      GRAFANA_PUBLIC_URL: ${GRAFANA_ROOT_URL:-http://localhost:3000}
+      GLITCHTIP_PUBLIC_URL: ${GLITCHTIP_DOMAIN:-http://localhost:8000}
+      PUBLIC_INGEST_URL: ${PUBLIC_INGEST_URL:-http://localhost:8080}
+      ADMIN_USER: ${ADMIN_USER:-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-admin}
+      ADMIN_SESSION_SECRET: ${ADMIN_SESSION_SECRET:-local-dev-admin-session-secret}
+      ADMIN_COOKIE_SECURE: ${ADMIN_COOKIE_SECURE:-false}
+    volumes:
+      - ./config:/config
+      - ./client-agent/alloy/config.alloy.tmpl:/templates/config.alloy.tmpl:ro
+    depends_on:
+      ingest-gateway:
+        condition: service_healthy
+      victoriametrics:
+        condition: service_started
+    networks:
+      - monitoring
+
+  # ----------------------------------------------------------------------------
   # Metrics Store (Single-Node VictoriaMetrics — lean RAM footprint)
   # ----------------------------------------------------------------------------
   victoriametrics:
