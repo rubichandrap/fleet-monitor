@@ -46,7 +46,7 @@
       "datasource": { "type": "prometheus", "uid": "victoriametrics" },
       "gridPos": { "h": 4, "w": 6, "x": 6, "y": 0 },
       "targets": [
-        { "refId": "A", "expr": "min(pg_up{client_id=\"$client_id\"} or mysql_up{client_id=\"$client_id\"} or client_db_up{client_id=\"$client_id\"})" }
+        { "refId": "A", "expr": "min(pg_up{client_id=\"$client_id\"} or mysql_up{client_id=\"$client_id\"} or mssql_up{client_id=\"$client_id\"} or client_db_up{client_id=\"$client_id\"})" }
       ],
       "fieldConfig": {
         "defaults": {

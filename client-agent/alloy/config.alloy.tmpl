@@ -80,6 +80,26 @@ prometheus.scrape "local_http" {
 //   scrape_interval = "30s"
 //   forward_to      = [prometheus.remote_write.central.receiver]
 // }
+//
+// --- Microsoft SQL Server (MSSQL) ---
+// prometheus.exporter.mssql "db" {
+//   connection_string = "sqlserver://monitor_readonly:PASSWORD@127.0.0.1:1433?encrypt=disable"
+// }
+// prometheus.scrape "mssql" {
+//   targets         = prometheus.exporter.mssql.db.targets
+//   scrape_interval = "30s"
+//   forward_to      = [prometheus.remote_write.central.receiver]
+// }
+//
+// --- Redis ---
+// prometheus.exporter.redis "cache" {
+//   redis_addr = "127.0.0.1:6379"
+// }
+// prometheus.scrape "redis" {
+//   targets         = prometheus.exporter.redis.cache.targets
+//   scrape_interval = "30s"
+//   forward_to      = [prometheus.remote_write.central.receiver]
+// }
 
 // 6. Application Log Tailing (ships WARN / ERROR / FATAL lines to keep storage lean)
 local.file_match "app_logs" {

@@ -1,9 +1,9 @@
 // =============================================================================
-// Drop-in Monitoring Snippet for .NET / ASP.NET Core Hosts (e.g. HostPipeline.cs)
+// Drop-in Monitoring Snippet for .NET / ASP.NET Core Apps
 //
 // 1. GlitchTip (Sentry-compatible) Exception Tracking:
 //      dotnet add package Sentry.AspNetCore
-//    Add inside HostPipeline.Run() right after WebApplication.CreateBuilder(...):
+//    Add in Program.cs right after WebApplication.CreateBuilder(args):
 //
 //      var sentryDsn = builder.Configuration["SENTRY_DSN"];
 //      if (!string.IsNullOrWhiteSpace(sentryDsn))

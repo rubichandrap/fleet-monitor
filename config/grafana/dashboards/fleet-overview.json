@@ -69,7 +69,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "count(min by (client_id) (pg_up{client_id!=\"\"} or mysql_up{client_id!=\"\"} or client_db_up{client_id!=\"\"}) == 0) or vector(0)"
+          "expr": "count(min by (client_id) (pg_up{client_id!=\"\"} or mysql_up{client_id!=\"\"} or mssql_up{client_id!=\"\"} or client_db_up{client_id!=\"\"}) == 0) or vector(0)"
         }
       ],
       "fieldConfig": {
@@ -129,7 +129,7 @@
           "refId": "DB",
           "instant": true,
           "format": "table",
-          "expr": "min by (client_id) (pg_up{client_id!=\"\"} or mysql_up{client_id!=\"\"} or client_db_up{client_id!=\"\"})"
+          "expr": "min by (client_id) (pg_up{client_id!=\"\"} or mysql_up{client_id!=\"\"} or mssql_up{client_id!=\"\"} or client_db_up{client_id!=\"\"})"
         },
         {
           "refId": "SSL",

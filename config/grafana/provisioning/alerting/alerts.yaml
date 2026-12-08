@@ -107,7 +107,7 @@ groups:
               to: 0
             datasourceUid: victoriametrics
             model:
-              expr: 'min by (client_id, client_name) (pg_up{client_id!=""} or mysql_up{client_id!=""} or client_db_up{client_id!=""})'
+              expr: 'min by (client_id, client_name) (pg_up{client_id!=""} or mysql_up{client_id!=""} or mssql_up{client_id!=""} or client_db_up{client_id!=""})'
               instant: true
               refId: A
           - refId: C
