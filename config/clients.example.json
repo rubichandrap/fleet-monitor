@@ -1,0 +1,13 @@
+{
+  "clients": [
+    {
+      "id": "demo-client",
+      "name": "Demo Client Corp",
+      "env": "production",
+      "tier": "standard",
+      "apiKey": "mon_live_demo_replace_me_with_generated_key_0123456789abcdef",
+      "enabled": true,
+      "createdAt": "2026-12-08T00:00:00.000Z"
+    }
+  ]
+}

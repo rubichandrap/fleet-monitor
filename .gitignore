@@ -1,0 +1,6 @@
+.env
+config/clients.json
+generated-clients/
+node_modules/
+*.log
+.DS_Store

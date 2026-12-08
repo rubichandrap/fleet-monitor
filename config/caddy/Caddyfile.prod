@@ -1,0 +1,44 @@
+# Production Caddyfile with automatic Let's Encrypt HTTPS
+# Requires DNS A/AAAA records for INGEST_DOMAIN, GRAFANA_DOMAIN, ERRORS_DOMAIN.
+
+{
+  email {$ACME_EMAIL}
+}
+
+# Client outbound telemetry ingestion endpoint (port 443 only)
+{$INGEST_DOMAIN} {
+  encode zstd gzip
+
+  handle /healthz {
+    reverse_proxy ingest-gateway:8081
+  }
+
+  handle /api/v1/write {
+    reverse_proxy ingest-gateway:8081
+  }
+
+  handle /loki/api/v1/push {
+    reverse_proxy ingest-gateway:8081
+  }
+
+  handle /api/v1/heartbeat {
+    reverse_proxy ingest-gateway:8081
+  }
+
+  # Never expose /metrics publicly
+  handle {
+    respond "Not Found" 404
+  }
+}
+
+# Internal Ops Dashboard (Grafana)
+{$GRAFANA_DOMAIN} {
+  encode zstd gzip
+  reverse_proxy grafana:3000
+}
+
+# Sentry-compatible Error Tracking (GlitchTip — receives client SDK events + internal UI)
+{$ERRORS_DOMAIN} {
+  encode zstd gzip
+  reverse_proxy glitchtip-web:8000
+}

@@ -1,0 +1,192 @@
+services:
+  # ----------------------------------------------------------------------------
+  # Edge Reverse Proxy (local HTTP on :8080; use docker-compose.prod.yml for TLS)
+  # ----------------------------------------------------------------------------
+  caddy:
+    image: caddy:2.8-alpine
+    restart: unless-stopped
+    ports:
+      - "${INGEST_HTTP_PORT:-8080}:8080"
+    volumes:
+      - ./config/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      ingest-gateway:
+        condition: service_healthy
+    networks:
+      - monitoring
+
+  # ----------------------------------------------------------------------------
+  # API-Key Authenticated Ingestion Gateway (Metrics, Logs, App Heartbeats)
+  # ----------------------------------------------------------------------------
+  ingest-gateway:
+    build:
+      context: ./gateway
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    environment:
+      PORT: "8081"
+      CLIENTS_FILE: /config/clients.json
+      VICTORIAMETRICS_URL: http://victoriametrics:8428
+      LOKI_URL: http://loki:3100
+      RATE_LIMIT_PER_MIN: "600"
+    volumes:
+      - ./config/clients.json:/config/clients.json:ro
+    depends_on:
+      - victoriametrics
+      - loki
+    networks:
+      - monitoring
+
+  # ----------------------------------------------------------------------------
+  # Metrics Store (Single-Node VictoriaMetrics — lean RAM footprint)
+  # ----------------------------------------------------------------------------
+  victoriametrics:
+    image: victoriametrics/victoria-metrics:v1.106.1
+    restart: unless-stopped
+    command:
+      - "--storageDataPath=/storage"
+      - "--retentionPeriod=${VM_RETENTION_PERIOD:-90d}"
+      - "--httpListenAddr=:8428"
+      - "--promscrape.config=/etc/vm/scrape.yaml"
+    volumes:
+      - vm_data:/storage
+      - ./config/victoriametrics/scrape.yaml:/etc/vm/scrape.yaml:ro
+    networks:
+      - monitoring
+
+  # ----------------------------------------------------------------------------
+  # Centralized Log Store (Grafana Loki — WARN/ERROR & app logs)
+  # ----------------------------------------------------------------------------
+  loki:
+    image: grafana/loki:3.2.1
+    restart: unless-stopped
+    command: -config.file=/etc/loki/local-config.yaml
+    volumes:
+      - ./config/loki/loki-config.yaml:/etc/loki/local-config.yaml:ro
+      - loki_data:/loki
+    networks:
+      - monitoring
+
+  # ----------------------------------------------------------------------------
+  # Internal Fleet Dashboard & Unified Alerting (Grafana OSS)
+  # ----------------------------------------------------------------------------
+  grafana:
+    image: grafana/grafana-oss:11.3.1
+    restart: unless-stopped
+    ports:
+      - "${GRAFANA_HTTP_PORT:-3000}:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin-local-dev}
+      GF_SERVER_ROOT_URL: ${GRAFANA_ROOT_URL:-http://localhost:3000}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/fleet-overview.json
+      ALERT_WEBHOOK_URL: ${ALERT_WEBHOOK_URL:-http://localhost:9999/webhook-placeholder}
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./config/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./config/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    depends_on:
+      - victoriametrics
+      - loki
+    networks:
+      - monitoring
+
+  # ----------------------------------------------------------------------------
+  # Sentry-Compatible Error Tracking (GlitchTip)
+  # ----------------------------------------------------------------------------
+  glitchtip-postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${GLITCHTIP_DB_USER:-glitchtip}
+      POSTGRES_PASSWORD: ${GLITCHTIP_DB_PASSWORD:-glitchtip-local-dev-pass}
+      POSTGRES_DB: ${GLITCHTIP_DB_NAME:-glitchtip}
+    volumes:
+      - glitchtip_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${GLITCHTIP_DB_USER:-glitchtip} -d ${GLITCHTIP_DB_NAME:-glitchtip}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - monitoring
+
+  glitchtip-redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - monitoring
+
+  glitchtip-migrate:
+    image: glitchtip/glitchtip:v4.2
+    command: ./manage.py migrate
+    environment:
+      DATABASE_URL: postgres://${GLITCHTIP_DB_USER:-glitchtip}:${GLITCHTIP_DB_PASSWORD:-glitchtip-local-dev-pass}@glitchtip-postgres:5432/${GLITCHTIP_DB_NAME:-glitchtip}
+      REDIS_URL: redis://glitchtip-redis:6379/0
+      SECRET_KEY: ${GLITCHTIP_SECRET_KEY:-local-dev-secret-key}
+      GLITCHTIP_DOMAIN: ${GLITCHTIP_DOMAIN:-http://localhost:8000}
+    depends_on:
+      glitchtip-postgres:
+        condition: service_healthy
+      glitchtip-redis:
+        condition: service_healthy
+    networks:
+      - monitoring
+
+  glitchtip-web:
+    image: glitchtip/glitchtip:v4.2
+    restart: unless-stopped
+    ports:
+      - "${GLITCHTIP_HTTP_PORT:-8000}:8000"
+    environment:
+      DATABASE_URL: postgres://${GLITCHTIP_DB_USER:-glitchtip}:${GLITCHTIP_DB_PASSWORD:-glitchtip-local-dev-pass}@glitchtip-postgres:5432/${GLITCHTIP_DB_NAME:-glitchtip}
+      REDIS_URL: redis://glitchtip-redis:6379/0
+      SECRET_KEY: ${GLITCHTIP_SECRET_KEY:-local-dev-secret-key}
+      GLITCHTIP_DOMAIN: ${GLITCHTIP_DOMAIN:-http://localhost:8000}
+      EMAIL_URL: ${EMAIL_URL:-consolemail://}
+      DEFAULT_FROM_EMAIL: ${DEFAULT_FROM_EMAIL:-alerts@example.com}
+      ENABLE_USER_REGISTRATION: ${GLITCHTIP_ENABLE_USER_REGISTRATION:-False}
+      PORT: "8000"
+    depends_on:
+      glitchtip-migrate:
+        condition: service_completed_successfully
+    networks:
+      - monitoring
+
+  glitchtip-worker:
+    image: glitchtip/glitchtip:v4.2
+    restart: unless-stopped
+    command: ./bin/run-celery-with-beat.sh
+    environment:
+      DATABASE_URL: postgres://${GLITCHTIP_DB_USER:-glitchtip}:${GLITCHTIP_DB_PASSWORD:-glitchtip-local-dev-pass}@glitchtip-postgres:5432/${GLITCHTIP_DB_NAME:-glitchtip}
+      REDIS_URL: redis://glitchtip-redis:6379/0
+      SECRET_KEY: ${GLITCHTIP_SECRET_KEY:-local-dev-secret-key}
+      GLITCHTIP_DOMAIN: ${GLITCHTIP_DOMAIN:-http://localhost:8000}
+      EMAIL_URL: ${EMAIL_URL:-consolemail://}
+      DEFAULT_FROM_EMAIL: ${DEFAULT_FROM_EMAIL:-alerts@example.com}
+    depends_on:
+      glitchtip-migrate:
+        condition: service_completed_successfully
+    networks:
+      - monitoring
+
+volumes:
+  caddy_data:
+  caddy_config:
+  vm_data:
+  loki_data:
+  grafana_data:
+  glitchtip_pg_data:
+
+networks:
+  monitoring:
+    driver: bridge

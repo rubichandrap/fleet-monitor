@@ -1,0 +1,31 @@
+# Production override: exposes Caddy on 80/443 with automatic Let's Encrypt HTTPS
+# Usage: docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
+
+services:
+  caddy:
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      INGEST_DOMAIN: ${INGEST_DOMAIN}
+      GRAFANA_DOMAIN: ${GRAFANA_DOMAIN}
+      ERRORS_DOMAIN: ${ERRORS_DOMAIN}
+      ACME_EMAIL: ${ACME_EMAIL}
+    volumes:
+      - ./config/caddy/Caddyfile.prod:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      ingest-gateway:
+        condition: service_healthy
+      grafana:
+        condition: service_started
+      glitchtip-web:
+        condition: service_started
+
+  # Keep Grafana & GlitchTip behind Caddy TLS only (not directly exposed)
+  grafana:
+    ports: !reset []
+
+  glitchtip-web:
+    ports: !reset []

@@ -1,0 +1,154 @@
+{
+  "uid": "client-detail",
+  "title": "Client Deep-Dive",
+  "tags": ["fleet", "client", "drilldown"],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "30s",
+  "time": { "from": "now-3h", "to": "now" },
+  "templating": {
+    "list": [
+      {
+        "name": "client_id",
+        "label": "Client",
+        "type": "query",
+        "datasource": { "type": "prometheus", "uid": "victoriametrics" },
+        "query": "label_values(client_id)",
+        "refresh": 2,
+        "sort": 1
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "HTTP Status",
+      "datasource": { "type": "prometheus", "uid": "victoriametrics" },
+      "gridPos": { "h": 4, "w": 6, "x": 0, "y": 0 },
+      "targets": [
+        { "refId": "A", "expr": "min(probe_success{client_id=\"$client_id\"} or client_http_up{client_id=\"$client_id\"})" }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            { "type": "value", "options": { "0": { "text": "DOWN", "color": "red" }, "1": { "text": "UP", "color": "green" } } }
+          ]
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Database Status",
+      "datasource": { "type": "prometheus", "uid": "victoriametrics" },
+      "gridPos": { "h": 4, "w": 6, "x": 6, "y": 0 },
+      "targets": [
+        { "refId": "A", "expr": "min(pg_up{client_id=\"$client_id\"} or mysql_up{client_id=\"$client_id\"} or client_db_up{client_id=\"$client_id\"})" }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            { "type": "value", "options": { "0": { "text": "DOWN", "color": "red" }, "1": { "text": "UP", "color": "green" } } }
+          ]
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "SSL Certificate Days Left",
+      "datasource": { "type": "prometheus", "uid": "victoriametrics" },
+      "gridPos": { "h": 4, "w": 6, "x": 12, "y": 0 },
+      "targets": [
+        { "refId": "A", "expr": "round(min(((probe_ssl_earliest_cert_expiry{client_id=\"$client_id\"} - time()) / 86400) or client_ssl_days_left{client_id=\"$client_id\"}))" }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "d",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "red", "value": null },
+              { "color": "orange", "value": 7 },
+              { "color": "green", "value": 14 }
+            ]
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "HTTP Probe Latency",
+      "datasource": { "type": "prometheus", "uid": "victoriametrics" },
+      "gridPos": { "h": 4, "w": 6, "x": 18, "y": 0 },
+      "targets": [
+        { "refId": "A", "expr": "max((probe_duration_seconds{client_id=\"$client_id\"} * 1000) or client_http_response_ms{client_id=\"$client_id\"})" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "ms" }, "overrides": [] }
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "CPU & Memory Usage (%)",
+      "datasource": { "type": "prometheus", "uid": "victoriametrics" },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 4 },
+      "targets": [
+        {
+          "refId": "CPU",
+          "legendFormat": "CPU %",
+          "expr": "(100 - (avg(irate(node_cpu_seconds_total{client_id=\"$client_id\",mode=\"idle\"}[5m])) * 100)) or max(client_host_cpu_percent{client_id=\"$client_id\"})"
+        },
+        {
+          "refId": "MEM",
+          "legendFormat": "Memory %",
+          "expr": "(100 * (1 - node_memory_MemAvailable_bytes{client_id=\"$client_id\"} / node_memory_MemTotal_bytes{client_id=\"$client_id\"})) or max(client_host_memory_percent{client_id=\"$client_id\"})"
+        }
+      ],
+      "fieldConfig": { "defaults": { "unit": "percent", "min": 0, "max": 100 }, "overrides": [] }
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Disk Usage (%) & DB Active Connections",
+      "datasource": { "type": "prometheus", "uid": "victoriametrics" },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 4 },
+      "targets": [
+        {
+          "refId": "DISK",
+          "legendFormat": "Disk %",
+          "expr": "max((100 * (1 - node_filesystem_avail_bytes{client_id=\"$client_id\",fstype!~\"tmpfs|overlay|squashfs\"} / node_filesystem_size_bytes{client_id=\"$client_id\",fstype!~\"tmpfs|overlay|squashfs\"})) or client_host_disk_percent{client_id=\"$client_id\"})"
+        },
+        {
+          "refId": "DBCONN",
+          "legendFormat": "DB Connections",
+          "expr": "sum(pg_stat_activity_count{client_id=\"$client_id\"}) or max(mysql_global_status_threads_connected{client_id=\"$client_id\"}) or max(client_db_active_connections{client_id=\"$client_id\"})"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "type": "logs",
+      "title": "Client Logs ($client_id)",
+      "datasource": { "type": "loki", "uid": "loki" },
+      "gridPos": { "h": 10, "w": 24, "x": 0, "y": 12 },
+      "options": {
+        "showTime": true,
+        "showLabels": true,
+        "wrapLogMessage": true,
+        "sortOrder": "Descending"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "{client_id=\"$client_id\"}"
+        }
+      ]
+    }
+  ]
+}

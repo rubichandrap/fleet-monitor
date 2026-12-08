@@ -1,0 +1,283 @@
+{
+  "uid": "fleet-overview",
+  "title": "Fleet Overview — All Clients",
+  "tags": ["fleet", "overview", "clients"],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "30s",
+  "time": { "from": "now-1h", "to": "now" },
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Clients Reporting (Last 5m)",
+      "datasource": { "type": "prometheus", "uid": "victoriametrics" },
+      "gridPos": { "h": 4, "w": 6, "x": 0, "y": 0 },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "count(max by (client_id) (client_heartbeat_up{client_id!=\"\"} or up{client_id!=\"\"}))"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "thresholds" },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "red", "value": null },
+              { "color": "green", "value": 1 }
+            ]
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Apps Down",
+      "datasource": { "type": "prometheus", "uid": "victoriametrics" },
+      "gridPos": { "h": 4, "w": 6, "x": 6, "y": 0 },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "count(min by (client_id) (probe_success{client_id!=\"\"} or client_http_up{client_id!=\"\"}) == 0) or vector(0)"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "thresholds" },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "red", "value": 1 }
+            ]
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Databases Down",
+      "datasource": { "type": "prometheus", "uid": "victoriametrics" },
+      "gridPos": { "h": 4, "w": 6, "x": 12, "y": 0 },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "count(min by (client_id) (pg_up{client_id!=\"\"} or mysql_up{client_id!=\"\"} or client_db_up{client_id!=\"\"}) == 0) or vector(0)"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "thresholds" },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "red", "value": 1 }
+            ]
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "SSL Expiring (<14d)",
+      "datasource": { "type": "prometheus", "uid": "victoriametrics" },
+      "gridPos": { "h": 4, "w": 6, "x": 18, "y": 0 },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "count(min by (client_id) (((probe_ssl_earliest_cert_expiry{client_id!=\"\"} - time()) / 86400) or client_ssl_days_left{client_id!=\"\"}) < 14) or vector(0)"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "thresholds" },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "orange", "value": 1 }
+            ]
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 5,
+      "type": "table",
+      "title": "Client Fleet Health Matrix (Click Client ID to Drill Down)",
+      "datasource": { "type": "prometheus", "uid": "victoriametrics" },
+      "gridPos": { "h": 11, "w": 24, "x": 0, "y": 4 },
+      "targets": [
+        {
+          "refId": "HTTP",
+          "instant": true,
+          "format": "table",
+          "expr": "min by (client_id) (probe_success{client_id!=\"\"} or client_http_up{client_id!=\"\"})"
+        },
+        {
+          "refId": "DB",
+          "instant": true,
+          "format": "table",
+          "expr": "min by (client_id) (pg_up{client_id!=\"\"} or mysql_up{client_id!=\"\"} or client_db_up{client_id!=\"\"})"
+        },
+        {
+          "refId": "SSL",
+          "instant": true,
+          "format": "table",
+          "expr": "round(min by (client_id) (((probe_ssl_earliest_cert_expiry{client_id!=\"\"} - time()) / 86400) or client_ssl_days_left{client_id!=\"\"}))"
+        },
+        {
+          "refId": "CPU",
+          "instant": true,
+          "format": "table",
+          "expr": "round(max by (client_id) ((100 - (avg by (client_id) (irate(node_cpu_seconds_total{client_id!=\"\",mode=\"idle\"}[5m])) * 100)) or client_host_cpu_percent{client_id!=\"\"}))"
+        },
+        {
+          "refId": "MEM",
+          "instant": true,
+          "format": "table",
+          "expr": "round(max by (client_id) ((100 * (1 - node_memory_MemAvailable_bytes{client_id!=\"\"} / node_memory_MemTotal_bytes{client_id!=\"\"})) or client_host_memory_percent{client_id!=\"\"}))"
+        },
+        {
+          "refId": "DISK",
+          "instant": true,
+          "format": "table",
+          "expr": "round(max by (client_id) ((100 * (1 - node_filesystem_avail_bytes{client_id!=\"\",fstype!~\"tmpfs|overlay|squashfs\"} / node_filesystem_size_bytes{client_id!=\"\",fstype!~\"tmpfs|overlay|squashfs\"})) or client_host_disk_percent{client_id!=\"\"}))"
+        }
+      ],
+      "transformations": [
+        { "id": "joinByField", "options": { "byField": "client_id", "mode": "outer" } },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time 1": true,
+              "Time 2": true,
+              "Time 3": true,
+              "Time 4": true,
+              "Time 5": true,
+              "Time 6": true
+            },
+            "renameByName": {
+              "client_id": "Client ID",
+              "Value #HTTP": "HTTP Up",
+              "Value #DB": "DB Up",
+              "Value #SSL": "SSL Days Left",
+              "Value #CPU": "CPU %",
+              "Value #MEM": "RAM %",
+              "Value #DISK": "Disk %"
+            }
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": { "id": "byName", "options": "Client ID" },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Open Client Deep-Dive",
+                    "url": "/d/client-detail/client-deep-dive?var-client_id=${__value.raw}"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": { "id": "byName", "options": "HTTP Up" },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  { "type": "value", "options": { "0": { "text": "DOWN", "color": "red" }, "1": { "text": "UP", "color": "green" } } }
+                ]
+              },
+              { "id": "custom.cellOptions", "value": { "type": "color-background" } }
+            ]
+          },
+          {
+            "matcher": { "id": "byName", "options": "DB Up" },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  { "type": "value", "options": { "0": { "text": "DOWN", "color": "red" }, "1": { "text": "UP", "color": "green" } } }
+                ]
+              },
+              { "id": "custom.cellOptions", "value": { "type": "color-background" } }
+            ]
+          },
+          {
+            "matcher": { "id": "byName", "options": "SSL Days Left" },
+            "properties": [
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    { "color": "red", "value": null },
+                    { "color": "orange", "value": 7 },
+                    { "color": "green", "value": 14 }
+                  ]
+                }
+              },
+              { "id": "custom.cellOptions", "value": { "type": "color-background" } }
+            ]
+          },
+          {
+            "matcher": { "id": "byName", "options": "Disk %" },
+            "properties": [
+              { "id": "unit", "value": "percent" },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    { "color": "green", "value": null },
+                    { "color": "orange", "value": 75 },
+                    { "color": "red", "value": 85 }
+                  ]
+                }
+              },
+              { "id": "custom.cellOptions", "value": { "type": "color-text" } }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": 6,
+      "type": "logs",
+      "title": "Recent Fleet Warnings & Errors (Loki)",
+      "datasource": { "type": "loki", "uid": "loki" },
+      "gridPos": { "h": 9, "w": 24, "x": 0, "y": 15 },
+      "options": {
+        "showTime": true,
+        "showLabels": true,
+        "wrapLogMessage": true,
+        "sortOrder": "Descending"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "{client_id=~\".+\"}"
+        }
+      ]
+    }
+  ]
+}

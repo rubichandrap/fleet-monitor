@@ -1,0 +1,114 @@
+// =============================================================================
+// Grafana Alloy — Multi-Client Private Server Agent Template
+// Client: {{CLIENT_NAME}} ({{CLIENT_ID}})
+// Outbound-only HTTPS (443) push — zero inbound firewall ports required.
+// =============================================================================
+
+// 1. Outbound Metrics Writer (VictoriaMetrics via ingest-gateway)
+prometheus.remote_write "central" {
+  endpoint {
+    url = "{{INGEST_URL}}/api/v1/write"
+    bearer_token = "{{API_KEY}}"
+
+    queue_config {
+      max_samples_per_send = 2000
+      batch_send_deadline  = "15s"
+    }
+  }
+}
+
+// 2. Outbound Log Writer (Grafana Loki via ingest-gateway)
+loki.write "central" {
+  endpoint {
+    url = "{{INGEST_URL}}/loki/api/v1/push"
+    bearer_token = "{{API_KEY}}"
+  }
+  external_labels = {
+    client_id   = "{{CLIENT_ID}}",
+    client_name = "{{CLIENT_NAME}}",
+    env         = "{{CLIENT_ENV}}",
+  }
+}
+
+// 3. Host / Server Metrics (CPU, RAM, Disk, Network) — Linux
+prometheus.exporter.unix "host" {
+  set_collectors = ["cpu", "meminfo", "filesystem", "loadavg", "netdev", "uname", "time"]
+}
+
+prometheus.scrape "host" {
+  targets         = prometheus.exporter.unix.host.targets
+  scrape_interval = "30s"
+  forward_to      = [prometheus.remote_write.central.receiver]
+}
+
+// 4. Local Private-Network HTTP Uptime & SSL Certificate Expiry Probe
+// Probes the client app FROM INSIDE the private network and pushes results out.
+prometheus.exporter.blackbox "local_http" {
+  config = "{ modules: { http_2xx: { prober: http, timeout: 10s, http: { valid_http_versions: [\"HTTP/1.1\", \"HTTP/2.0\"], follow_redirects: true, tls_config: { insecure_skip_verify: false } } } } }"
+
+  target {
+    name    = "{{CLIENT_ID}}-app"
+    address = "{{APP_HEALTH_URL}}"
+    module  = "http_2xx"
+  }
+}
+
+prometheus.scrape "local_http" {
+  targets         = prometheus.exporter.blackbox.local_http.targets
+  scrape_interval = "30s"
+  forward_to      = [prometheus.remote_write.central.receiver]
+}
+
+// 5. Optional Database Exporter (uncomment the one matching this client)
+//
+// --- PostgreSQL ---
+// prometheus.exporter.postgres "db" {
+//   data_source_names = ["postgresql://monitor_readonly:PASSWORD@127.0.0.1:5432/postgres?sslmode=disable"]
+// }
+// prometheus.scrape "postgres" {
+//   targets         = prometheus.exporter.postgres.db.targets
+//   scrape_interval = "30s"
+//   forward_to      = [prometheus.remote_write.central.receiver]
+// }
+//
+// --- MySQL / MariaDB ---
+// prometheus.exporter.mysql "db" {
+//   data_source_name = "monitor_readonly:PASSWORD@(127.0.0.1:3306)/"
+// }
+// prometheus.scrape "mysql" {
+//   targets         = prometheus.exporter.mysql.db.targets
+//   scrape_interval = "30s"
+//   forward_to      = [prometheus.remote_write.central.receiver]
+// }
+
+// 6. Application Log Tailing (ships WARN / ERROR / FATAL lines to keep storage lean)
+local.file_match "app_logs" {
+  path_targets = [
+    { "__path__" = "{{APP_LOG_PATH}}", "app" = "{{APP_NAME}}", "client_id" = "{{CLIENT_ID}}" },
+  ]
+}
+
+loki.process "filter_errors" {
+  stage.match {
+    selector = "{client_id=\"{{CLIENT_ID}}\"}"
+    stage.regex {
+      expression = "(?i)(?P<level>error|fatal|panic|exception|warn|warning)"
+    }
+    stage.labels {
+      values = {
+        level = "",
+      }
+    }
+  }
+  // Drop noisy DEBUG/INFO lines before pushing over WAN
+  stage.drop {
+    expression          = "(?i)\\b(debug|trace)\\b"
+    drop_counter_reason = "drop_debug_noise"
+  }
+  forward_to = [loki.write.central.receiver]
+}
+
+loki.source.file "app_logs" {
+  targets    = local.file_match.app_logs.targets
+  forward_to = [loki.process.filter_errors.receiver]
+}

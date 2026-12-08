@@ -1,0 +1,24 @@
+# Local development Caddyfile (HTTP on :8080)
+# Exposes only client ingestion routes and healthcheck.
+
+:8080 {
+  handle /healthz {
+    reverse_proxy ingest-gateway:8081
+  }
+
+  handle /api/v1/write {
+    reverse_proxy ingest-gateway:8081
+  }
+
+  handle /loki/api/v1/push {
+    reverse_proxy ingest-gateway:8081
+  }
+
+  handle /api/v1/heartbeat {
+    reverse_proxy ingest-gateway:8081
+  }
+
+  handle {
+    respond "Not Found" 404
+  }
+}

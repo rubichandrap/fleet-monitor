@@ -1,0 +1,186 @@
+apiVersion: 1
+
+contactPoints:
+  - orgId: 1
+    name: ops-webhook
+    receivers:
+      - uid: ops-webhook-receiver
+        type: webhook
+        settings:
+          url: ${ALERT_WEBHOOK_URL}
+          httpMethod: POST
+        disableResolveMessage: false
+
+policies:
+  - orgId: 1
+    receiver: ops-webhook
+    group_by: ["alertname", "client_id"]
+    group_wait: 30s
+    group_interval: 5m
+    repeat_interval: 4h
+
+groups:
+  - orgId: 1
+    name: fleet-critical-alerts
+    folder: Fleet Monitoring
+    interval: 1m
+    rules:
+      - uid: fleet-client-silent
+        title: Client Offline / Missing Heartbeat (>3m)
+        condition: C
+        for: 1m
+        noDataState: OK
+        execErrState: Error
+        annotations:
+          summary: "Client {{ $labels.client_id }} has stopped reporting telemetry"
+          description: "No heartbeat or agent metric received from {{ $labels.client_id }} for over 3 minutes."
+        labels:
+          severity: critical
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 3600
+              to: 0
+            datasourceUid: victoriametrics
+            model:
+              expr: 'time() - max by (client_id, client_name) (last_over_time(timestamp(client_heartbeat_up)[24h]) or last_over_time(timestamp(up{client_id!=""})[24h]))'
+              instant: true
+              refId: A
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [180]
+              refId: C
+
+      - uid: fleet-http-down
+        title: Client App HTTP Probe Down
+        condition: C
+        for: 2m
+        noDataState: OK
+        execErrState: Error
+        annotations:
+          summary: "Client {{ $labels.client_id }} HTTP health check is failing"
+          description: "Local HTTP probe or app heartbeat reported down for {{ $labels.client_id }}."
+        labels:
+          severity: critical
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: victoriametrics
+            model:
+              expr: 'min by (client_id, client_name) (probe_success{client_id!=""} or client_http_up{client_id!=""})'
+              instant: true
+              refId: A
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: lt
+                    params: [1]
+              refId: C
+
+      - uid: fleet-db-down
+        title: Client Database Unreachable
+        condition: C
+        for: 1m
+        noDataState: OK
+        execErrState: Error
+        annotations:
+          summary: "Database down on client {{ $labels.client_id }}"
+          description: "PostgreSQL/MySQL exporter or app DB check reported down for {{ $labels.client_id }}."
+        labels:
+          severity: critical
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: victoriametrics
+            model:
+              expr: 'min by (client_id, client_name) (pg_up{client_id!=""} or mysql_up{client_id!=""} or client_db_up{client_id!=""})'
+              instant: true
+              refId: A
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: lt
+                    params: [1]
+              refId: C
+
+      - uid: fleet-ssl-expiring
+        title: Client SSL Certificate Expiring (<14 days)
+        condition: C
+        for: 5m
+        noDataState: OK
+        execErrState: Error
+        annotations:
+          summary: "SSL certificate expiring soon for {{ $labels.client_id }}"
+          description: "Client {{ $labels.client_id }} has less than 14 days remaining on its TLS certificate."
+        labels:
+          severity: warning
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: victoriametrics
+            model:
+              expr: 'min by (client_id, client_name) (((probe_ssl_earliest_cert_expiry{client_id!=""} - time()) / 86400) or client_ssl_days_left{client_id!=""})'
+              instant: true
+              refId: A
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: lt
+                    params: [14]
+              refId: C
+
+      - uid: fleet-disk-high
+        title: Client Server Disk Usage High (>85%)
+        condition: C
+        for: 5m
+        noDataState: OK
+        execErrState: Error
+        annotations:
+          summary: "High disk usage on client {{ $labels.client_id }}"
+          description: "Disk usage exceeded 85% on {{ $labels.client_id }}."
+        labels:
+          severity: warning
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: victoriametrics
+            model:
+              expr: 'max by (client_id, client_name) ((100 * (1 - node_filesystem_avail_bytes{client_id!="",fstype!~"tmpfs|overlay|squashfs"} / node_filesystem_size_bytes{client_id!="",fstype!~"tmpfs|overlay|squashfs"})) or client_host_disk_percent{client_id!=""})'
+              instant: true
+              refId: A
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [85]
+              refId: C
