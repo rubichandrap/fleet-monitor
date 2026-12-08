@@ -25,7 +25,8 @@ function saveRegistry(data) {
     dir,
     `.clients.json.tmp.${process.pid}.${crypto.randomBytes(6).toString("hex")}`
   );
-  const fd = fs.openSync(tmpFile, "w", 0o600);
+  // 0o644 so the non-root gateway user inside the :ro Docker bind mount can read clients.json
+  const fd = fs.openSync(tmpFile, "w", 0o644);
   try {
     fs.writeFileSync(fd, payload, "utf8");
     fs.fsyncSync(fd);
