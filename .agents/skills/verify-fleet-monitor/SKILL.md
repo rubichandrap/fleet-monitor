@@ -5,43 +5,36 @@ description: "Formally verify client authentication, hot-reload key revocation/r
 
 # Verify `fleet-monitor` (TLA+ Formal Verification)
 
-Model-checks every interleaving of client telemetry requests, operator `revoke`/`rotate` CLI mutations, registry hot-reload timing, and upstream forwarding against security and isolation invariants.
+Model-checks every interleaving of client telemetry requests, operator `revoke`/`rotate` CLI mutations, registry fail-closed reloads, pre-forward TOCTOU re-verification, and upstream forwarding against security and isolation invariants.
 
 ## Coverage & sync commit
 
-- **Sync commit:** `35d827a`
+- **Sync commit:** `2fa17b7`
 
 | Area | Model & View | Covered code |
 | --- | --- | --- |
-| Gateway auth, hot-reload revocation/rotation, tenant isolation, rate limiting | [`specs/GatewayAuthAndIsolation.tla`](./specs/GatewayAuthAndIsolation.tla), [`specs/GatewayAuthAndIsolation.cfg`](./specs/GatewayAuthAndIsolation.cfg), [`specs/GatewayAuthAndIsolation.view.mjs`](./specs/GatewayAuthAndIsolation.view.mjs) | `gateway/server.mjs` (`ClientRegistry.load`, `ClientRegistry.authenticate`, `SlidingWindowRateLimiter.allow`, `forwardMetricsWrite`, `forwardLokiPush`, `handleHeartbeat`, HTTP request handler), `scripts/client-cli.mjs` (`saveRegistry`, `revoke`, `rotate`) |
+| Gateway auth, atomic revocation/rotation, fail-closed reload, pre-forward recheck, tenant isolation, rate limiting | [`specs/GatewayAuthAndIsolation.tla`](./specs/GatewayAuthAndIsolation.tla), [`specs/GatewayAuthAndIsolation.cfg`](./specs/GatewayAuthAndIsolation.cfg), [`specs/GatewayAuthAndIsolation.view.mjs`](./specs/GatewayAuthAndIsolation.view.mjs) | `gateway/server.mjs` (`ClientRegistry.load`, `ClientRegistry.authenticate`, `recheckClientActive`, `SlidingWindowRateLimiter.allow`, `forwardMetricsWrite`, `forwardLokiPush`, `rewriteLokiProtobuf`, `handleHeartbeat`, HTTP request handler), `scripts/client-cli.mjs` (`saveRegistry`, `revoke`, `rotate`) |
 
 Before trusting a pass, check whether covered files changed since the sync commit (and check `git diff` for uncommitted edits):
 
 ```sh
-git diff 35d827a..HEAD -- gateway/server.mjs scripts/client-cli.mjs
+git diff 2fa17b7..HEAD -- gateway/server.mjs scripts/client-cli.mjs
 ```
 
 If either file changed, inspect the diff against the TLA+ actions before running the checker so the model still matches the real atomic steps.
 
-## Properties checked & baseline at `35d827a`
+## Properties checked & baseline at `2fa17b7`
 
-### Passing invariants (must stay green)
+All invariants pass across 329 reachable states (701 transitions):
 
-- **`NoUnauthWrite`:** An unknown or missing API key never produces an upstream write to VictoriaMetrics or Loki.
-- **`MetricsNoCrossTenantSpoof`:** Every `/api/v1/write` forward stamps `client_id` from the authenticated key record, never from client query parameters.
-- **`HeartbeatNoCrossTenantSpoof`:** Every `/api/v1/heartbeat` write stamps `client_id` from the authenticated key record.
-- **`LokiJsonNoCrossTenantSpoof`:** Every uncompressed `application/json` push to `/loki/api/v1/push` overwrites `stream.client_id` with the authenticated client's `id`.
-- **`RateLimitEnforced`:** Forwarded requests within one rate-limit window never exceed `MaxPerWindow`.
-- **`NoDeadlock`:** No reachable non-terminal state gets stuck with no valid next step.
-
-### Known open findings at `35d827a` (must remain reported until fixed in code)
-
-- **`NoCrossTenantWriteAnyRoute` — FAILS (2 steps):**
-  - *Harm:* A compromised client with a valid API key can push fake logs into another client's dashboard/alerts.
-  - *Shortest path:* Authenticated `acme` sends an `application/x-protobuf` (or compressed) push to `/loki/api/v1/push` claiming `client_id="victim"`; `forwardLokiPush` (`gateway/server.mjs:214-249`) streams the raw body to Loki without rewriting labels.
-- **`NoWriteAfterRevokeOrRotate` — FAILS (3 steps):**
-  - *Harm:* A revoked or rotated-out API key can still write telemetry into VictoriaMetrics/Loki after an operator revokes it.
-  - *Shortest path:* Operator runs `revoke` (which writes `config/clients.json` non-atomically via `fs.writeFileSync` in `scripts/client-cli.mjs:23`); gateway admits the revoked key from its stale cache (`reloadCheckMs = 2000ms` throttle or JSON parse fallback in `gateway/server.mjs:46-75`, or an in-flight request across `await readRawBody`); upstream write commits after revocation.
+- **`NoUnauthWrite` — PASSES:** An unknown or missing API key never produces an upstream write to VictoriaMetrics or Loki.
+- **`MetricsNoCrossTenantSpoof` — PASSES:** Every `/api/v1/write` forward stamps `client_id` from the authenticated key record, never from client query parameters.
+- **`HeartbeatNoCrossTenantSpoof` — PASSES:** Every `/api/v1/heartbeat` write stamps `client_id` from the authenticated key record.
+- **`LokiJsonNoCrossTenantSpoof` — PASSES:** Every `application/json` (plain or `gzip`) push to `/loki/api/v1/push` overwrites `stream.client_id` with the authenticated client's `id`.
+- **`NoCrossTenantWriteAnyRoute` — PASSES:** Every write route — including Grafana Alloy Snappy-compressed `application/x-protobuf` Loki pushes (`rewriteLokiProtobuf`) — rewrites and enforces the authenticated `client_id`, and unknown `Content-Type` / `Content-Encoding` values are rejected with `415`.
+- **`NoWriteAfterRevokeOrRotate` — PASSES:** Atomic `tmp + fsync + renameSync` persistence in `scripts/client-cli.mjs`, instant `ino:mtimeMs:size` stat-checking with fail-closed error handling in `ClientRegistry.load`, and synchronous `recheckClientActive` immediately before upstream `fetch()` prevent revoked, rotated-out, or corrupt-registry requests from writing upstream.
+- **`RateLimitEnforced` — PASSES:** Forwarded requests within one rate-limit window never exceed `MaxPerWindow`.
+- **`NoDeadlock` — PASSES:** No reachable non-terminal state gets stuck with no valid next step.
 
 ## How to run
 
@@ -56,15 +49,15 @@ If either file changed, inspect the diff against the TLA+ actions before running
 
 ## Telling a real bug from a modeling error
 
-1. **Never weaken an invariant to make TLC pass.** Open findings stay failing until the code closes the gap.
-2. When a previously passing invariant fails (or a new path appears):
+1. **Never weaken an invariant to make TLC pass.** Any failing invariant stays failing until the product code closes the gap.
+2. When an invariant fails:
    - Follow the shortest path from `/statechart` step by step against `gateway/server.mjs` and `scripts/client-cli.mjs`.
    - Replay the exact sequence in a test against `createGatewayServer()` (see `gateway/server.test.mjs`).
    - If the real gateway reproduces the sequence, it is a real bug. If the real code cannot take one of the steps, the TLA+ model is out of date — update the action to match the real atomic step.
 
 ## Updating after intentional code changes
 
-When you intentionally change `gateway/server.mjs` or `scripts/client-cli.mjs` (for example, fixing either open finding or adding a new ingestion route):
+When you intentionally change `gateway/server.mjs` or `scripts/client-cli.mjs`:
 
 1. Update `specs/GatewayAuthAndIsolation.tla` so each action maps 1-to-1 to one atomic step in the code, and update the view labels in `specs/GatewayAuthAndIsolation.view.mjs` if new states or actions are introduced.
 2. Re-run the model through `/statechart` and run `npm --prefix gateway test`.
@@ -73,6 +66,6 @@ When you intentionally change `gateway/server.mjs` or `scripts/client-cli.mjs` (
 
 ## Scope, bounds, and assumptions
 
-- **Bounds:** 1 registered client (`acme`) with key lifecycle `k1 -> k2` or revoked, 2 tenant labels (`acme`, `victim`), 4 routes (`metrics`, `loki_json`, `loki_proto`, `heartbeat`), and `MaxPerWindow = 2` in a single rate-limit window.
-- **Assumptions:** Synchronous JS steps inside the HTTP handler (`load`, `authenticate`, `limiter.allow`) are atomic on Node's single-threaded event loop; `await readRawBody(req)` and upstream `fetch()` yield the event loop and are separate steps; `fs.writeFileSync` is non-atomic with respect to concurrent reads.
-- **Left out:** SHA-256 / `timingSafeEqual` cryptographic guarantees, `maxBodyBytes` 413 handling, Caddy edge routing rules (`config/caddy/`), Grafana PromQL/LogQL alerting accuracy, and cross-window sliding-window boundary bursts (covered separately by `gateway/server.test.mjs` and Docker Compose validation).
+- **Bounds:** 1 registered client (`acme`) with key lifecycle `k1 -> k2` or revoked, external disk-corruption fault, 2 tenant labels (`acme`, `victim`), 4 routes (`metrics`, `loki_json`, `loki_proto`, `heartbeat`), and `MaxPerWindow = 2` in a single rate-limit window.
+- **Assumptions:** Synchronous JS steps inside the HTTP handler (`load`, `authenticate`, `limiter.allow`, `recheckClientActive`) are atomic on Node's single-threaded event loop; `await readRawBody(req)` yields the event loop before `recheckClientActive`; `saveRegistry` uses POSIX atomic `renameSync` on a directory mount (`./config:/config:ro`); OS-level TCP socket transmission after `fetch()` has been dispatched is outside application control.
+- **Left out:** SHA-256 / `timingSafeEqual` cryptographic guarantees, Snappy/protobuf byte-level wire corruption fuzzing and `413` body-size enforcement (covered by `gateway/server.test.mjs`), Caddy edge routing rules (`config/caddy/`), Grafana PromQL/LogQL alerting accuracy, and cross-window sliding-window boundary bursts.
