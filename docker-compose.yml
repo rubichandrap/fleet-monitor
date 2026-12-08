@@ -32,7 +32,8 @@ services:
       LOKI_URL: http://loki:3100
       RATE_LIMIT_PER_MIN: "600"
     volumes:
-      - ./config/clients.json:/config/clients.json:ro
+      # Mount directory (not single file) so atomic renameSync() updates are visible immediately
+      - ./config:/config:ro
     depends_on:
       - victoriametrics
       - loki

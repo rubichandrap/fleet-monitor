@@ -18,8 +18,21 @@ function loadRegistry() {
 }
 
 function saveRegistry(data) {
-  fs.mkdirSync(path.dirname(CLIENTS_FILE), { recursive: true });
-  fs.writeFileSync(CLIENTS_FILE, `${JSON.stringify(data, null, 2)}\n`, "utf8");
+  const dir = path.dirname(CLIENTS_FILE);
+  fs.mkdirSync(dir, { recursive: true });
+  const payload = `${JSON.stringify(data, null, 2)}\n`;
+  const tmpFile = path.join(
+    dir,
+    `.clients.json.tmp.${process.pid}.${crypto.randomBytes(6).toString("hex")}`
+  );
+  const fd = fs.openSync(tmpFile, "w", 0o600);
+  try {
+    fs.writeFileSync(fd, payload, "utf8");
+    fs.fsyncSync(fd);
+  } finally {
+    fs.closeSync(fd);
+  }
+  fs.renameSync(tmpFile, CLIENTS_FILE);
 }
 
 function generateApiKey() {

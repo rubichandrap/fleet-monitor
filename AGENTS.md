@@ -12,7 +12,7 @@ Multi-client outbound-push monitoring stack for private on-prem client deploymen
 
 - **Outbound push only:** Client deployments live behind private NATs and firewalls. Never add central-to-client scrape jobs for client targets; collect private-network uptime, SSL expiry, host, DB, and log signals via the client-side Alloy agent or app-embedded heartbeat over outbound HTTPS `443`.
 - **Server-side tenant binding:** Bind `client_id`, `client_name`, `env`, and `tier` from the authenticated API key record in `config/clients.json`, never from client-supplied query strings or payload fields.
-- **Zero-dependency gateway:** Keep `gateway/server.mjs` on Node.js built-ins only (`node:http`, `node:fs`, `node:crypto`, `node:url`) so the image builds without an npm install step.
+- **Zero-dependency gateway:** Keep `gateway/server.mjs` on Node.js built-ins only (`node:http`, `node:fs`, `node:crypto`, `node:url`, `node:zlib`) so the image builds without an npm install step.
 - **Secret hygiene:** `config/clients.json`, `.env`, and `generated-clients/` are gitignored runtime artifacts. Commit schema or default changes only to `config/clients.example.json` and `.env.example`.
 
 ## Verification gates
