@@ -1,9 +1,9 @@
 apiVersion: 1
 
 providers:
-  - name: Fleet Monitoring
+  - name: Fleet Monitor
     orgId: 1
-    folder: Fleet Monitoring
+    folder: Fleet Monitor
     type: file
     disableDeletion: false
     editable: true

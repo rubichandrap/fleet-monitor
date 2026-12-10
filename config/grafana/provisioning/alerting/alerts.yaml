@@ -22,7 +22,7 @@ policies:
 groups:
   - orgId: 1
     name: fleet-critical-alerts
-    folder: Fleet Monitoring
+    folder: Fleet Monitor
     interval: 1m
     rules:
       - uid: fleet-client-silent
