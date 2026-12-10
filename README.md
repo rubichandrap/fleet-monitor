@@ -38,7 +38,7 @@ flowchart LR
   - **Strict server-side tenant isolation across every route:** `client_id`, `client_name`, `env`, and `tier` are always bound from the authenticated API key record on VictoriaMetrics `remote_write` (`extra_label`), `/api/v1/heartbeat`, Loki plain/gzip JSON, and Loki Snappy-compressed `application/x-protobuf` (decoded, label-rewritten, and re-encoded server-side; unsupported formats return `415`).
 - **Metrics (`VictoriaMetrics`):** Stores host CPU/RAM/disk, DB health, private-network HTTP/SSL probes, and heartbeats with a lean RAM footprint (<500 MB for 50 servers, `90d` default retention).
 - **Logs (`Grafana Loki`):** Centralized `WARN`/`ERROR` app and system logs with TSDB v13 compaction and `30d` retention.
-- **Fleet Dashboard & Alerts (`Grafana OSS`):** Pre-provisioned with **Fleet Monitor — All Clients** (env/tier/client filters, KPI sparklines, client health matrix, 24h availability timeline, latency trend, SSL expiry table, and warning/error logs), **Client Deep-Dive**, and 5 alert rules (including a >3m dead-man's-switch for silent clients, HTTP down, DB down across Postgres/MySQL/MSSQL, SSL expiring <14d, and disk >85%).
+- **Fleet Dashboard & Alerts (`Grafana OSS`):** Pre-provisioned with **Clients** (env/tier/client filters, KPI sparklines, client health table, 24h availability timeline, SSL expiry table, and recent errors), **Client Deep-Dive**, and 5 alert rules (including a >3m dead-man's-switch for silent clients, HTTP down, DB down across Postgres/MySQL/MSSQL, SSL expiring <14d, and disk >85%).
 - **Control Plane UI (`admin-ui/`, TanStack Start):** Optional separate internal web console (`http://localhost:3001` locally, `admin.monitor.yourdomain.com` in prod) for onboarding clients, downloading OS/DB-tailored `config.alloy` + `.env.monitoring` bundles, running live test pings, rotating/revoking keys atomically, and inspecting live UP/DOWN status from VictoriaMetrics — while keeping `ingest-gateway` strictly read-only (`/config:ro`).
 - **App Error Tracking (`GlitchTip`):** Lightweight Sentry-compatible server (~1.5 GB RAM) — works with every official Sentry SDK via per-client DSN keys.
 
@@ -71,7 +71,7 @@ Follow these 4 steps to monitor a real app (locally or on a client server):
 
 ```bash
 node scripts/client-cli.mjs add acme-api \
-  --name "Acme Corp API" \
+  --name "Acme" \
   --env production \
   --tier enterprise \
   --ingest-url http://127.0.0.1:8080 \
@@ -117,7 +117,7 @@ This atomically updates `config/clients.json` (picked up immediately by `ingest-
   ```
 - **Database metrics (optional):** uncomment the PostgreSQL, MySQL/MariaDB, Microsoft SQL Server (MSSQL), or Redis block in `generated-clients/acme-api/config.alloy` before deploying.
 
-Within ~30 seconds, open Grafana (`Fleet Monitor — All Clients`) to see live HTTP uptime, latency, SSL days left, host CPU/RAM/disk, DB health, and tailed logs. Click any `Client ID` row to drill into **Client Deep-Dive**, and check GlitchTip **Issues** for grouped app exceptions.
+Within ~30 seconds, open Grafana (`Clients`) to see live HTTP uptime, latency, SSL days left, host CPU/RAM/disk, DB health, and tailed logs. Click any client name to drill into **Client Deep-Dive**, and check GlitchTip **Issues** for grouped app exceptions.
 
 ### Managing Client Keys
 

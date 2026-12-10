@@ -1,12 +1,10 @@
 {
   "uid": "fleet-overview",
-  "title": "Fleet Monitor — All Clients",
-  "description": "Fleet health across all Fleet Monitor client deployments.",
+  "title": "Clients",
+  "description": "Fleet health across all clients.",
   "tags": [
-    "fleet-monitor",
-    "fleet",
-    "overview",
-    "clients"
+    "clients",
+    "health"
   ],
   "timezone": "browser",
   "schemaVersion": 39,
@@ -29,15 +27,6 @@
   },
   "editable": true,
   "graphTooltip": 1,
-  "links": [
-    {
-      "title": "Client Deep-Dive",
-      "type": "link",
-      "url": "/d/client-detail/client-deep-dive",
-      "icon": "external link",
-      "targetBlank": false
-    }
-  ],
   "templating": {
     "list": [
       {
@@ -529,8 +518,8 @@
     {
       "id": 7,
       "type": "table",
-      "title": "Client Fleet Health",
-      "description": "Click a client name to open its deep-dive. Last Seen is minutes since the latest heartbeat or Alloy sample. DB and SSL columns appear when those exporters report data.",
+      "title": "Client Health",
+      "description": "Click a client to open its deep-dive. Last Seen is minutes since the latest heartbeat. DB and SSL columns appear when those exporters report data.",
       "datasource": {
         "type": "prometheus",
         "uid": "victoriametrics"
@@ -544,7 +533,7 @@
       "targets": [
         {
           "refId": "BASE",
-          "expr": "label_join(max by (client_id, client_name, env, tier) (last_over_time(client_heartbeat_up{client_id!=\"\",client_id=~\"$client\",env=~\"$env\",tier=~\"$tier\"}[24h]) or last_over_time(up{client_id!=\"\",client_id=~\"$client\",env=~\"$env\",tier=~\"$tier\"}[24h])), \"scope\", \" / \", \"env\", \"tier\")",
+          "expr": "max by (client_id, client_name) (last_over_time(client_heartbeat_up{client_id!=\"\",client_id=~\"$client\",env=~\"$env\",tier=~\"$tier\"}[24h]) or last_over_time(up{client_id!=\"\",client_id=~\"$client\",env=~\"$env\",tier=~\"$tier\"}[24h]))",
           "datasource": {
             "type": "prometheus",
             "uid": "victoriametrics"
@@ -673,7 +662,6 @@
             "renameByName": {
               "client_id": "Client ID",
               "client_name": "Client",
-              "scope": "Scope",
               "Value #HTTP": "HTTP",
               "Value #DB": "DB",
               "Value #SSL": "SSL Days",
@@ -751,23 +739,7 @@
               },
               {
                 "id": "custom.width",
-                "value": 190
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "Scope"
-            },
-            "properties": [
-              {
-                "id": "custom.align",
-                "value": "left"
-              },
-              {
-                "id": "custom.width",
-                "value": 175
+                "value": 220
               }
             ]
           },
@@ -805,7 +777,7 @@
               },
               {
                 "id": "custom.width",
-                "value": 55
+                "value": 60
               }
             ]
           },
@@ -843,7 +815,7 @@
               },
               {
                 "id": "custom.width",
-                "value": 55
+                "value": 60
               }
             ]
           },
@@ -927,7 +899,7 @@
               },
               {
                 "id": "custom.width",
-                "value": 65
+                "value": 80
               }
             ]
           },
@@ -969,7 +941,7 @@
               },
               {
                 "id": "custom.width",
-                "value": 55
+                "value": 60
               }
             ]
           },
@@ -1011,7 +983,7 @@
               },
               {
                 "id": "custom.width",
-                "value": 55
+                "value": 60
               }
             ]
           },
@@ -1053,7 +1025,7 @@
               },
               {
                 "id": "custom.width",
-                "value": 55
+                "value": 60
               }
             ]
           },
@@ -1117,7 +1089,7 @@
     {
       "id": 8,
       "type": "table",
-      "title": "SSL Expiry (<30d)",
+      "title": "SSL Expiry",
       "description": "Sorted by days remaining. Empty means no certificates expire within 30 days.",
       "datasource": {
         "type": "prometheus",
@@ -1266,7 +1238,7 @@
     {
       "id": 9,
       "type": "state-timeline",
-      "title": "Availability — Last 24 Hours",
+      "title": "Availability (24h)",
       "description": "Each row is a client. Red means the HTTP probe reported down; a gap means no telemetry.",
       "datasource": {
         "type": "prometheus",
@@ -1274,7 +1246,7 @@
       },
       "gridPos": {
         "h": 6,
-        "w": 16,
+        "w": 24,
         "x": 0,
         "y": 16
       },
@@ -1341,110 +1313,9 @@
       }
     },
     {
-      "id": 10,
-      "type": "timeseries",
-      "title": "HTTP Latency (ms)",
-      "description": "Probe latency across clients. Dashed lines mark 500 ms and 1.5 s.",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "victoriametrics"
-      },
-      "gridPos": {
-        "h": 6,
-        "w": 8,
-        "x": 16,
-        "y": 16
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "max by (client_id, client_name) ((probe_duration_seconds{client_id!=\"\",client_id=~\"$client\",env=~\"$env\",tier=~\"$tier\"} * 1000) or client_http_response_ms{client_id!=\"\",client_id=~\"$client\",env=~\"$env\",tier=~\"$tier\"})",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "victoriametrics"
-          },
-          "instant": false,
-          "range": true,
-          "legendFormat": "{{client_name}}",
-          "format": "time_series"
-        }
-      ],
-      "options": {
-        "legend": {
-          "showLegend": true,
-          "displayMode": "list",
-          "placement": "bottom",
-          "calcs": []
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
-      },
-      "fieldConfig": {
-        "defaults": {
-          "color": {
-            "mode": "palette-classic"
-          },
-          "custom": {
-            "axisCenteredZero": false,
-            "axisColorMode": "text",
-            "axisLabel": "",
-            "axisPlacement": "auto",
-            "barAlignment": 0,
-            "drawStyle": "line",
-            "fillOpacity": 8,
-            "gradientMode": "none",
-            "hideFrom": {
-              "legend": false,
-              "tooltip": false,
-              "viz": false
-            },
-            "insertNulls": false,
-            "lineInterpolation": "linear",
-            "lineWidth": 1,
-            "pointSize": 5,
-            "scaleDistribution": {
-              "type": "linear"
-            },
-            "showPoints": "never",
-            "spanNulls": true,
-            "stacking": {
-              "group": "A",
-              "mode": "none"
-            },
-            "thresholdsStyle": {
-              "mode": "dashed",
-              "lineWidth": 1
-            }
-          },
-          "mappings": [],
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              },
-              {
-                "color": "orange",
-                "value": 500
-              },
-              {
-                "color": "red",
-                "value": 1500
-              }
-            ]
-          },
-          "unit": "ms"
-        },
-        "overrides": []
-      }
-    },
-    {
       "id": 11,
       "type": "logs",
-      "title": "Warnings & Errors (Loki)",
+      "title": "Recent Errors",
       "description": "Only lines matching error, warn, exception, failed, or panic. Click a line for details.",
       "datasource": {
         "type": "loki",

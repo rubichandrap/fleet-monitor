@@ -140,7 +140,7 @@ export function OnboardClientModal({
                 type="text"
                 required
                 autoFocus
-                placeholder="Acme Corp Production"
+                placeholder="Acme"
                 value={name}
                 onChange={(e) => handleNameChange(e.target.value)}
                 className={inputCls}
@@ -156,7 +156,7 @@ export function OnboardClientModal({
                 type="text"
                 required
                 pattern="[a-z0-9][a-z0-9_-]{1,62}"
-                placeholder="acme-corp"
+                placeholder="acme"
                 value={id}
                 onChange={(e) => {
                   setIdTouched(true);
